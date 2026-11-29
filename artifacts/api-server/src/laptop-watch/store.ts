@@ -1,7 +1,11 @@
 import { pool } from "@workspace/db";
 import catalog from "./catalog.json";
-import { alertReasons, type Offer } from "./rules";
+import { alertReasons, type Offer, type Listing } from "./rules";
 export { catalog };
+export async function findListing(id: string): Promise<Listing | undefined> {
+  return (await pool.query("SELECT catalog FROM lw_listings WHERE id=$1", [id]))
+    .rows[0]?.catalog;
+}
 export async function seedCatalog() {
   for (const item of catalog)
     await pool.query(
@@ -16,6 +20,7 @@ export async function recordObservation(
   checkedAt = new Date(),
   imported = false,
   recipientEmail?: string,
+  alertFirstTarget = false,
 ) {
   const client = await pool.connect();
   try {
@@ -53,8 +58,28 @@ export async function recordObservation(
       );
       for (const follow of followers) {
         const reasons = alertReasons(offer, history, follow);
+        if (
+          alertFirstTarget &&
+          !history.length &&
+          follow.target_alert &&
+          follow.target_cents !== null &&
+          offer.condition === "new" &&
+          offer.stock === "in_stock" &&
+          offer.price_cents !== null &&
+          offer.price_cents <= follow.target_cents
+        )
+          reasons.push(
+            "New verified offer within target (no earlier tracked history)",
+          );
         if (!reasons.length) continue;
-        const item = catalog.find((x) => x.id === listing)!;
+        const item =
+          catalog.find((x) => x.id === listing) ??
+          (
+            await client.query("SELECT catalog FROM lw_listings WHERE id=$1", [
+              listing,
+            ])
+          ).rows[0]?.catalog;
+        if (!item) throw new Error("Unknown listing");
         const message = `${item.name} (${item.sku}) · ${offer.seller} · $${(offer.price_cents! / 100).toFixed(2)} USD · ${reasons.join(" · ")}`;
         const {
           rows: [alert],

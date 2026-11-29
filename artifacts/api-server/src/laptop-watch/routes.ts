@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { pool } from "@workspace/db";
 import { requireAdmin, requireRole } from "../middlewares/auth";
 import { sameOrigin } from "./access";
-import { catalog, snapshot, recordObservation } from "./store";
+import { findListing, snapshot, recordObservation } from "./store";
 import { validateSubscription, deliverPending } from "./push";
 import { retrieve } from "./worker";
 import { parsePage } from "./rules";
@@ -83,7 +83,7 @@ router.get("/", async (req, res) =>
   res.json(await snapshot(req.session.userId!)),
 );
 router.get("/listings/:id/history", async (req, res) => {
-  if (!catalog.some((x) => x.id === req.params.id)) {
+  if (!(await findListing(String(req.params.id)))) {
     res.sendStatus(404);
     return;
   }
@@ -102,7 +102,7 @@ router.get("/listings/:id/history", async (req, res) => {
   );
 });
 router.post("/listings/:id/check", async (req, res) => {
-  const item = catalog.find((x) => x.id === req.params.id);
+  const item = await findListing(String(req.params.id));
   if (!item) {
     res.sendStatus(404);
     return;
@@ -112,11 +112,9 @@ router.post("/listings/:id/check", async (req, res) => {
     [item.id],
   );
   if (latest.rows[0]?.status !== "error") {
-    res
-      .status(409)
-      .json({
-        message: "Retry is available after an automatic check failure.",
-      });
+    res.status(409).json({
+      message: "Retry is available after an automatic check failure.",
+    });
     return;
   }
   const limited = await pool.query(
@@ -126,11 +124,9 @@ router.post("/listings/:id/check", async (req, res) => {
     [item.id, req.session.userId],
   );
   if (!limited.rowCount) {
-    res
-      .status(429)
-      .json({
-        message: "This listing was just retried. Please wait up to 10 minutes.",
-      });
+    res.status(429).json({
+      message: "This listing was just retried. Please wait up to 10 minutes.",
+    });
     return;
   }
   try {
@@ -156,7 +152,7 @@ router.post("/listings/:id/check", async (req, res) => {
   }
 });
 router.post("/listings/:id/manual-observations", async (req, res) => {
-  const item = catalog.find((x) => x.id === req.params.id);
+  const item = await findListing(String(req.params.id));
   const b = req.body ?? {};
   const observedAt =
     typeof b.observed_at === "string" ? new Date(b.observed_at) : new Date(NaN);
@@ -179,12 +175,10 @@ router.post("/listings/:id/manual-observations", async (req, res) => {
     !Number.isFinite(observedAt.getTime()) ||
     observedAt > new Date()
   ) {
-    res
-      .status(400)
-      .json({
-        message:
-          "Enter a valid observed price, stock, seller, condition and non-future time.",
-      });
+    res.status(400).json({
+      message:
+        "Enter a valid observed price, stock, seller, condition and non-future time.",
+    });
     return;
   }
   await pool.query(
@@ -199,18 +193,16 @@ router.post("/listings/:id/manual-observations", async (req, res) => {
       observedAt,
     ],
   );
-  res
-    .status(201)
-    .json({
-      success: true,
-      message:
-        "Saved as a user-reported observation. It does not change verified history or send deal alerts.",
-    });
+  res.status(201).json({
+    success: true,
+    message:
+      "Saved as a user-reported observation. It does not change verified history or send deal alerts.",
+  });
 });
 router.put("/follows/:id", async (req, res) => {
   const b = req.body ?? {};
   if (
-    !catalog.some((x) => x.id === req.params.id) ||
+    !(await findListing(String(req.params.id))) ||
     !(
       b.target_cents === null ||
       (Number.isInteger(b.target_cents) &&

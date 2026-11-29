@@ -4,6 +4,7 @@ import { catalog, seedCatalog, recordObservation } from "./store";
 import { parsePage } from "./rules";
 import { deliverPending } from "./push";
 import { campaignConfig } from "./campaign";
+import { runDiscoveryChecks } from "./discovery-worker";
 export async function retrieve(url: string, fetcher = fetch) {
   if (!process.env.FIRECRAWL_API_KEY)
     throw new Error("FIRECRAWL_API_KEY is not configured");
@@ -62,8 +63,19 @@ export async function runChecks() {
     console.log("Campaign inactive: no retailer checks or notifications.");
     return;
   }
-  const selected = campaign ? catalog.filter(x => campaign.ids.includes(x.id)) : catalog;
-  if (campaign && selected.length !== 3) throw new Error("Unknown campaign listing");
+  if (
+    campaign &&
+    (process.env.LW_DISCOVERY === "1" ||
+      process.env.LW_CAMPAIGN === "holiday-2026")
+  ) {
+    await runDiscoveryChecks(campaign.email);
+    return;
+  }
+  const selected = campaign
+    ? catalog.filter((x) => campaign.ids.includes(x.id))
+    : catalog;
+  if (campaign && selected.length !== 3)
+    throw new Error("Unknown campaign listing");
   // Session advisory locks require a direct Neon connection, not its transaction pooler.
   if (
     !process.env.DATABASE_URL ||

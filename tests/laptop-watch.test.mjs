@@ -7,17 +7,115 @@ import {
 } from "../artifacts/api-server/src/laptop-watch/rules.ts";
 import { compareIndiaUsa } from "../artifacts/api-server/src/laptop-watch/cross-border.ts";
 import { campaignConfig } from "../artifacts/api-server/src/laptop-watch/campaign.ts";
+import {
+  candidateUrl,
+  discoverListing,
+  searchCandidates,
+  targetFor,
+} from "../artifacts/api-server/src/laptop-watch/discovery.ts";
+test("confirmed targets differ by installed RAM and MacBook has no fixed target", () => {
+  for (const [specs, target] of [
+    ["RTX 5090 · 32GB RAM · 1TB", 320000],
+    ["RTX 5080 · 32GB RAM · 2TB", 270000],
+    ["RTX 5090 · 64GB RAM · 2TB", 340000],
+    ["RTX 5080 · 64GB RAM · 1TB", 290000],
+    ["M5 Pro · 48GB RAM · 2TB", null],
+  ])
+    assert.equal(targetFor(specs), target);
+  assert.throws(() => targetFor("RTX 5090 · 64GB RAM", '{"5090-64":-1}'));
+});
+test("discovery rejects desktops, wrong brands, RAM capacity claims, non-product and foreign URLs", async () => {
+  const url = "https://www.bhphotovideo.com/c/product/123-REG/test.html";
+  const page =
+    '# Lenovo 16" Gaming Laptop\n\nMFR #TEST64\n\nKey Features\n- 64GB DDR5 RAM | 1TB M.2 NVMe SSD\n- NVIDIA GeForce RTX 5090\nShow More\n\n$3,100.00\n\nIn Stock\n\nChat\n';
+  assert.equal(discoverListing(url, page).profile, "5090");
+  assert.equal(discoverListing(url, page.replace("1TB", "2 x 2TB")), null);
+  assert.match(
+    discoverListing(url, page.replace("64GB", "32GB").replace("1TB", "2TB"))
+      .specs,
+    /32GB RAM · 2TB/,
+  );
+  for (const bad of [
+    page.replace("Gaming Laptop", "Desktop with Laptop GPU"),
+    page.replace("Lenovo", "UnknownBrand"),
+    page.replace("64GB DDR5 RAM", "16GB DDR5 RAM, up to 64GB supported"),
+    page.replace("1TB", "512GB"),
+    page.replace("1TB", "4TB"),
+  ])
+    assert.equal(discoverListing(url, bad), null);
+  assert.equal(
+    candidateUrl("https://evil.example/c/product/123-REG/test.html"),
+    null,
+  );
+  assert.equal(candidateUrl(url + "/reviews"), null);
+  assert.equal(
+    candidateUrl("http://www.bhphotovideo.com/c/product/123-REG/test.html"),
+    null,
+  );
+  assert.deepEqual(
+    await searchCandidates("laptop", async () =>
+      Response.json({
+        success: true,
+        data: { web: [{ url }, { url }, { url: "https://evil.example" }] },
+      }),
+    ),
+    [url],
+  );
+  const env = {
+    LW_CAMPAIGN: "black-friday-2026",
+    LW_DISCOVERY: "1",
+    LW_LISTING_IDS: "msi,newegg16,mac18",
+    LW_OWNER_EMAIL: "owner@test.local",
+  };
+  assert.equal(
+    campaignConfig(env, new Date("2026-11-27T12:29:59Z")).active,
+    true,
+  );
+  assert.equal(
+    campaignConfig(env, new Date("2026-11-27T12:30:00Z")).active,
+    false,
+  );
+});
+test("holiday campaign includes six core listings and ends at New Year IST", () => {
+  const env = {
+    LW_CAMPAIGN: "holiday-2026",
+    LW_OWNER_EMAIL: "owner@test.local",
+  };
+  assert.equal(
+    campaignConfig(env, new Date("2026-11-29T05:00:00Z")).ids.length,
+    6,
+  );
+  assert.equal(
+    campaignConfig(env, new Date("2027-01-01T18:29:59Z")).active,
+    true,
+  );
+  assert.equal(
+    campaignConfig(env, new Date("2027-01-01T18:30:00Z")).active,
+    false,
+  );
+});
 test("temporary campaign runs only in the two approved overnight windows", () => {
-  const env = { LW_CAMPAIGN: "black-friday-2026", LW_LISTING_IDS: "msi,newegg16,mac18", LW_OWNER_EMAIL: "owner@example.com" };
+  const env = {
+    LW_CAMPAIGN: "black-friday-2026",
+    LW_LISTING_IDS: "msi,newegg16,mac18",
+    LW_OWNER_EMAIL: "owner@example.com",
+  };
   for (const [time, active] of [
-    ["2026-11-26T13:59:59Z", false], ["2026-11-26T14:00:00Z", true],
-    ["2026-11-27T04:59:59Z", true], ["2026-11-27T05:00:00Z", false],
-    ["2026-11-27T14:00:00Z", true], ["2026-11-28T04:59:59Z", true],
-    ["2026-11-28T05:00:00Z", false], ["2027-11-26T14:00:00Z", false],
-  ]) assert.equal(campaignConfig(env, new Date(time)).active, active, time);
+    ["2026-11-26T13:59:59Z", false],
+    ["2026-11-26T14:00:00Z", true],
+    ["2026-11-27T04:59:59Z", true],
+    ["2026-11-27T05:00:00Z", false],
+    ["2026-11-27T14:00:00Z", true],
+    ["2026-11-28T04:59:59Z", true],
+    ["2026-11-28T05:00:00Z", false],
+    ["2027-11-26T14:00:00Z", false],
+  ])
+    assert.equal(campaignConfig(env, new Date(time)).active, active, time);
   assert.equal(campaignConfig({}), null);
   assert.throws(() => campaignConfig({ ...env, LW_OWNER_EMAIL: "" }));
-  assert.throws(() => campaignConfig({ ...env, LW_LISTING_IDS: "msi,msi,mac18" }));
+  assert.throws(() =>
+    campaignConfig({ ...env, LW_LISTING_IDS: "msi,msi,mac18" }),
+  );
   assert.throws(() => campaignConfig({ ...env, LW_CAMPAIGN: "unknown" }));
 });
 const catalog = JSON.parse(
@@ -161,7 +259,9 @@ const costLine = (amountPaise, certainty = "confirmed") => ({
   certainty,
   sourceUrl: "https://source.example/cost",
   checkedAt: new Date().toISOString(),
-  ...(certainty === "not_applicable" ? { note: "Confirmed not applicable" } : {}),
+  ...(certainty === "not_applicable"
+    ? { note: "Confirmed not applicable" }
+    : {}),
 });
 const costs = (overrides = {}) => ({
   productUsdCents: 100000,
@@ -223,29 +323,34 @@ test("unknown costs, non-comparable condition/SKU, and crossed-out prices cannot
   assert.equal(
     compare(
       [indiaOffer()],
-      costs({ customsAndDutiesPaise: { amountPaise: null, certainty: "unknown", sourceUrl: null, checkedAt: null } }),
+      costs({
+        customsAndDutiesPaise: {
+          amountPaise: null,
+          certainty: "unknown",
+          sourceUrl: null,
+          checkedAt: null,
+        },
+      }),
     ).status,
     "insufficient_data",
   );
   assert.equal(
     compare(
-      [indiaOffer({ configuration: { ram: "32GB", storage: "2TB", gpu: "RTX 5070" } })],
+      [
+        indiaOffer({
+          configuration: { ram: "32GB", storage: "2TB", gpu: "RTX 5070" },
+        }),
+      ],
       costs(),
     ).status,
     "insufficient_data",
   );
   assert.equal(
-    compare(
-      [indiaOffer({ condition: "open_box" })],
-      costs(),
-    ).status,
+    compare([indiaOffer({ condition: "open_box" })], costs()).status,
     "insufficient_data",
   );
   assert.equal(
-    compare(
-      [indiaOffer({ purchasable: false })],
-      costs(),
-    ).status,
+    compare([indiaOffer({ purchasable: false })], costs()).status,
     "insufficient_data",
   );
 });
