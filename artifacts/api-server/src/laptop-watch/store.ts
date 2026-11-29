@@ -1,6 +1,9 @@
 import { pool } from "@workspace/db";
 import catalog from "./catalog.json";
-import { alertReasons, type Offer, type Listing } from "./rules";
+import { type Offer, type Listing } from "./rules";
+import { evaluateDeal } from "./decision";
+import { scanHistory, type ScanContext } from "./scan-audit";
+import { nextScheduledScan } from "./schedule";
 export { catalog };
 export async function findListing(id: string): Promise<Listing | undefined> {
   return (await pool.query("SELECT catalog FROM lw_listings WHERE id=$1", [id]))
@@ -21,6 +24,7 @@ export async function recordObservation(
   imported = false,
   recipientEmail?: string,
   alertFirstTarget = false,
+  scan?: ScanContext,
 ) {
   const client = await pool.connect();
   try {
@@ -57,19 +61,31 @@ export async function recordObservation(
         [listing, recipientEmail ?? null],
       );
       for (const follow of followers) {
-        const reasons = alertReasons(offer, history, follow);
-        if (
-          alertFirstTarget &&
-          !history.length &&
-          follow.target_alert &&
-          follow.target_cents !== null &&
-          offer.condition === "new" &&
-          offer.stock === "in_stock" &&
-          offer.price_cents !== null &&
-          offer.price_cents <= follow.target_cents
-        )
-          reasons.push(
-            "New verified offer within target (no earlier tracked history)",
+        const decision = evaluateDeal(offer, history, follow, alertFirstTarget);
+        const { reasons } = decision;
+        if (scan && follow.user_id === scan.userId)
+          await client.query(
+            `UPDATE lw_scan_results SET
+          listing=$4,catalog=(SELECT catalog FROM lw_listings WHERE id=$4),checked_at=$5,verified_at=$5,status='success',
+          reason=$6,price_cents=$7,previous_cents=$8,target_cents=$9,change_percent=$10,stock=$11,matching=$12,
+          notification_reason=$13 WHERE run_id=$1 AND user_id=$2 AND source_key=$3`,
+            [
+              scan.runId,
+              scan.userId,
+              scan.sourceKey,
+              listing,
+              checkedAt,
+              decision.reason,
+              offer.price_cents,
+              decision.previous,
+              follow.target_cents,
+              decision.change,
+              offer.stock,
+              decision.matching,
+              follow.push_enabled
+                ? decision.reason
+                : "Skipped: phone push disabled",
+            ],
           );
         if (!reasons.length) continue;
         const item =
@@ -80,21 +96,41 @@ export async function recordObservation(
             ])
           ).rows[0]?.catalog;
         if (!item) throw new Error("Unknown listing");
-        const message = `${item.name} (${item.sku}) · ${offer.seller} · $${(offer.price_cents! / 100).toFixed(2)} USD · ${reasons.join(" · ")}`;
+        const message = `${item.name} (${item.sku}) · ${item.specs} · ${offer.seller} · $${(offer.price_cents! / 100).toFixed(2)} USD before tax · Target: ${follow.target_cents === null ? "history only" : "$" + (follow.target_cents / 100).toFixed(2)}${decision.change !== null && decision.change < 0 ? ` · Down ${(-decision.change).toFixed(2)}% vs previous comparable check` : ""} · ${reasons.join(" · ")}`;
         const {
           rows: [alert],
         } = await client.query(
-          "INSERT INTO lw_alerts(user_id,observation_id,listing,message) VALUES($1,$2,$3,$4) RETURNING id",
-          [follow.user_id, inserted[0].id, listing, message],
+          "INSERT INTO lw_alerts(user_id,observation_id,listing,message,product_url) VALUES($1,$2,$3,$4,$5) RETURNING id",
+          [follow.user_id, inserted[0].id, listing, message, item.url],
         );
         await client.query(
           "INSERT INTO notifications(type,user_id,project_id,message) VALUES('laptop_watch',$1,$2,$3)",
           [follow.user_id, listing, message],
         );
+        let queued = 0;
         if (follow.push_enabled)
+          queued =
+            (
+              await client.query(
+                "INSERT INTO lw_deliveries(alert_id,subscription_id) SELECT $1,id FROM lw_subscriptions WHERE user_id=$2 ON CONFLICT DO NOTHING",
+                [alert.id, follow.user_id],
+              )
+            ).rowCount ?? 0;
+        if (scan && follow.user_id === scan.userId)
           await client.query(
-            "INSERT INTO lw_deliveries(alert_id,subscription_id) SELECT $1,id FROM lw_subscriptions WHERE user_id=$2 ON CONFLICT DO NOTHING",
-            [alert.id, follow.user_id],
+            `UPDATE lw_scan_results SET alert_id=$4,
+          notification_reason=$5 WHERE run_id=$1 AND user_id=$2 AND source_key=$3`,
+            [
+              scan.runId,
+              scan.userId,
+              scan.sourceKey,
+              alert.id,
+              queued
+                ? "Queued for push delivery"
+                : follow.push_enabled
+                  ? "Skipped: no registered push devices"
+                  : "Skipped: phone push disabled",
+            ],
           );
       }
     }
@@ -129,6 +165,8 @@ export async function snapshot(userId: number) {
     [userId],
   );
   return {
+    scan_results: await scanHistory(userId),
+    next_scan_at: nextScheduledScan(),
     listings: listings.map((x) => ({
       ...x.catalog,
       latest: x.latest,

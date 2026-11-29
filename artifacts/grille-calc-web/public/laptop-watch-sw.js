@@ -23,10 +23,20 @@ self.addEventListener("notificationclick", (event) => {
     event.notification.data?.url ?? "/laptop-watch",
     self.location.origin,
   );
-  if (
-    url.origin !== self.location.origin ||
-    !url.pathname.startsWith("/laptop-watch")
-  )
-    return;
+  const local =
+    url.origin === self.location.origin &&
+    url.pathname.startsWith("/laptop-watch");
+  const retailer =
+    url.protocol === "https:" &&
+    !url.username &&
+    !url.password &&
+    !url.port &&
+    [
+      "www.bhphotovideo.com",
+      "www.bestbuy.com",
+      "www.newegg.com",
+      "us-store.msi.com",
+    ].includes(url.hostname);
+  if (!local && !retailer) return;
   event.waitUntil(clients.openWindow(url.href));
 });

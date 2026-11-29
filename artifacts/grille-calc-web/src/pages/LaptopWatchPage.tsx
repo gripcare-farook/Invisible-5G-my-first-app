@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LaptopScanAudit, type ScanResult } from "@/components/LaptopScanAudit";
 import {
   laptopApi,
   enableLaptopPush,
@@ -49,6 +50,8 @@ type Listing = {
   }[];
 };
 type Snapshot = {
+  scan_results: ScanResult[];
+  next_scan_at: string | null;
   listings: Listing[];
   runs: {
     id: number;
@@ -72,7 +75,9 @@ const money = (c: number | null | undefined) =>
         currency: "USD",
       }).format(c / 100);
 const when = (s: string | undefined | null) =>
-  s ? new Date(s).toLocaleString() : "Never";
+  s
+    ? new Date(s).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) + " IST"
+    : "Never";
 const defaults: Preferences = {
   target_cents: null,
   drop_percent: 3,
@@ -491,8 +496,10 @@ export default function LaptopWatchPage() {
             </Button>
           </div>
           <p className={staleRun ? "text-amber-800" : "text-muted-foreground"}>
-            {staleRun ? "Monitoring overdue or not yet started. " : ""}Last
-            completed check:{" "}
+            {staleRun
+              ? "No recent completed scan; check the schedule below. "
+              : ""}
+            Last completed check:{" "}
             {when(data?.runs.find((x) => x.finished_at)?.finished_at)}
           </p>
           {latestRun && (
@@ -501,11 +508,15 @@ export default function LaptopWatchPage() {
               {latestRun.failures} failed listings
             </p>
           )}
+          <p>
+            Last successful scan:{" "}
+            {when(data?.runs.find((x) => x.status === "ok")?.finished_at)}
+          </p>
           <p className="text-xs">
             Holiday coverage: RTX 5080/5090 laptops, 32GB/64GB RAM, 1TB/2TB SSD;
             MacBook Pro 14 M5 Pro, 48GB, 1TB/2TB. Six core offers are scheduled
-            hourly at 11:30 AM–2:30 PM and 7:30 PM–3:30 AM India time
-            for November 29–30 (last overnight check December 1 at 3:30 AM). New
+            hourly at 11:30 AM–2:30 PM and 7:30 PM–3:30 AM India time for
+            November 29–30 (last overnight check December 1 at 3:30 AM). New
             B&amp;H candidates rotate through two slots per run. A failed check
             keeps the last verified offer. Checks stop at the credit safety
             limit or January 1, 2027, 11:59 PM India time.
@@ -517,6 +528,10 @@ export default function LaptopWatchPage() {
             </p>
           )}
         </section>
+        <LaptopScanAudit
+          rows={data?.scan_results ?? []}
+          next={data?.next_scan_at ?? null}
+        />
         <section className="border rounded-lg p-4 space-y-3">
           <h2 className="font-semibold">Phone notifications</h2>
           <p className="text-sm">
