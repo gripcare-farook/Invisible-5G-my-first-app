@@ -14,6 +14,8 @@ Production was inspected read-only on 2026-11-29. This branch is a proposal, not
 
 ## Changes
 
+December 1 read-only recheck: Render now uses `0 6-9,14-22 1-10 12 *` with a command guard at `2026-12-10T18:30:00Z`. The dashboard mirror and description now match this existing configuration; this correction does not change the scheduler or credit budget. Last eligible worker start is December 10 at 23:30 IST. Later cron invocations skip the worker. Migration 0003 was rehearsed successfully on an isolated Neon child branch with existing observation, follow and subscription counts preserved. Production retains a six-hour restore window; application rollback leaves the additive schema in place.
+
 Persist a planned row for each source before fetching. Interrupted/unattempted rows remain stale. Verification failures retain previous observations and have unknown deal status, never a fabricated No Deal. Successful rows capture the decision and target at scan time. Old scans are not backfilled.
 
 Existing rule evaluator remains authoritative. Unchanged below-target offers remain Matching Deal in the audit, but do not repeatedly notify. New eligible drops, lows, target crossings and configured restocks retain existing behavior. Push payload includes exact configuration, retailer, verified USD price, target where set, verifiable change, and retailer link. Device attempts/outcomes are shown; provider acceptance is not handset-delivery confirmation.

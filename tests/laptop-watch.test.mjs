@@ -12,7 +12,12 @@ test("summary time is 7 AM IST; deployed schedule has an explicit end; TLS stays
     dailyWindow(new Date("2026-11-30T01:30:00Z")).end.toISOString(),
     "2026-11-30T01:30:00.000Z",
   );
-  assert.equal(nextScheduledScan(new Date("2026-11-30T22:00:00Z")), null);
+  assert.equal(nextScheduledScan(new Date("2026-11-30T22:00:00Z")), "2026-12-01T06:00:00.000Z");
+  assert.equal(nextScheduledScan(new Date("2026-12-01T09:00:00Z")), "2026-12-01T14:00:00.000Z");
+  assert.equal(nextScheduledScan(new Date("2026-12-01T22:00:00Z")), "2026-12-02T06:00:00.000Z");
+  assert.equal(nextScheduledScan(new Date("2026-12-10T17:59:59Z")), "2026-12-10T18:00:00.000Z");
+  assert.equal(nextScheduledScan(new Date("2026-12-10T18:00:00Z")), null);
+  assert.equal(nextScheduledScan(new Date("2026-12-10T18:30:00Z")), null);
   const url = new URL(
     secureDatabaseUrl(
       "postgres://test:fake@db.neon.tech/db?sslmode=require&uselibpqcompat=true",
