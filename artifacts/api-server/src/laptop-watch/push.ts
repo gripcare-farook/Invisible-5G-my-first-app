@@ -45,7 +45,10 @@ export function deliveryOutcome(status: number | undefined, attempts: number) {
     return "failed";
   return "retry";
 }
-export async function deliverPending(send = webpush.sendNotification, recipientEmail?: string) {
+export async function deliverPending(
+  send = webpush.sendNotification,
+  recipientEmail?: string,
+) {
   const {
     VAPID_PUBLIC_KEY: publicKey,
     VAPID_PRIVATE_KEY: privateKey,
@@ -55,7 +58,7 @@ export async function deliverPending(send = webpush.sendNotification, recipientE
   const client = await pool.connect();
   try {
     const { rows } = await client.query(
-      `SELECT d.*,s.endpoint,s.keys,a.message,a.listing FROM lw_deliveries d JOIN lw_subscriptions s ON s.id=d.subscription_id JOIN lw_alerts a ON a.id=d.alert_id JOIN users u ON u.id=s.user_id WHERE d.status IN ('pending','retry') AND d.next_attempt_at<=now() AND d.attempts<3 AND u.is_active=true AND ($1::text IS NULL OR lower(u.email)=$1) ORDER BY d.id LIMIT 100`,
+      `SELECT d.*,s.endpoint,s.keys,a.message,a.listing,a.product_url FROM lw_deliveries d JOIN lw_subscriptions s ON s.id=d.subscription_id JOIN lw_alerts a ON a.id=d.alert_id JOIN users u ON u.id=s.user_id WHERE d.status IN ('pending','retry') AND d.next_attempt_at<=now() AND d.attempts<3 AND u.is_active=true AND ($1::text IS NULL OR lower(u.email)=$1) ORDER BY d.id LIMIT 100`,
       [recipientEmail ?? null],
     );
     for (const delivery of rows) {
@@ -63,7 +66,7 @@ export async function deliverPending(send = webpush.sendNotification, recipientE
       const {
         rows: [claimed],
       } = await client.query(
-        "UPDATE lw_deliveries SET attempts=attempts+1,status='retry',next_attempt_at=now()+interval '1 hour' WHERE id=$1 AND status IN ('pending','retry') AND next_attempt_at<=now() AND attempts<3 RETURNING attempts",
+        "UPDATE lw_deliveries SET attempts=attempts+1,last_attempt_at=now(),status='retry',next_attempt_at=now()+interval '1 hour' WHERE id=$1 AND status IN ('pending','retry') AND next_attempt_at<=now() AND attempts<3 RETURNING attempts",
         [delivery.id],
       );
       if (!claimed) continue;
@@ -75,9 +78,11 @@ export async function deliverPending(send = webpush.sendNotification, recipientE
           JSON.stringify({
             title: "Laptop Watch",
             body: delivery.message,
-            url: delivery.listing
-              ? `/laptop-watch/${delivery.listing}`
-              : "/laptop-watch",
+            url:
+              delivery.product_url ??
+              (delivery.listing
+                ? `/laptop-watch/${delivery.listing}`
+                : "/laptop-watch"),
             tag: `laptop-${delivery.alert_id}`,
           }),
           {

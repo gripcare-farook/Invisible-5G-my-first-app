@@ -17,6 +17,12 @@ import {
 } from "../artifacts/api-server/src/laptop-watch/push.ts";
 import { retrieve } from "../artifacts/api-server/src/laptop-watch/worker.ts";
 import { importHistory } from "../scripts/laptop-history.mjs";
+import {
+  planScan,
+  failScan,
+  scanHistory,
+} from "../artifacts/api-server/src/laptop-watch/scan-audit.ts";
+import { sendDailySummary } from "../artifacts/api-server/src/laptop-watch/daily-summary.ts";
 let queue = Promise.resolve();
 const test = (name, fn) =>
   nodeTest(name, async () => {
@@ -38,7 +44,11 @@ before(async () => {
   await testDb.exec(
     `CREATE TABLE users(id serial PRIMARY KEY,email text UNIQUE NOT NULL,name text NOT NULL,password_hash text NOT NULL,role text NOT NULL,is_active boolean DEFAULT true); CREATE TABLE notifications(id serial PRIMARY KEY,user_id integer REFERENCES users(id),type text,project_id text,message text);`,
   );
-  for (const file of ["0001_laptop_watch.sql", "0002_laptop_manual_checks.sql"])
+  for (const file of [
+    "0001_laptop_watch.sql",
+    "0002_laptop_manual_checks.sql",
+    "0003_laptop_scan_audit.sql",
+  ])
     await testDb.exec(await readFile(`lib/db/migrations/${file}`, "utf8"));
   await seedCatalog();
   await pool.query(
@@ -69,6 +79,7 @@ after(async () => {
   await new Promise((r) => server.close(r));
   await testDb.close();
 });
+
 async function request(path, method = "GET", body, user = 1, source = origin) {
   return httpFetch(origin + path, {
     method,
@@ -81,7 +92,11 @@ async function request(path, method = "GET", body, user = 1, source = origin) {
   });
 }
 test("migration is repeatable and catalog contains exactly nine listings", async () => {
-  for (const file of ["0001_laptop_watch.sql", "0002_laptop_manual_checks.sql"])
+  for (const file of [
+    "0001_laptop_watch.sql",
+    "0002_laptop_manual_checks.sql",
+    "0003_laptop_scan_audit.sql",
+  ])
     await testDb.exec(await readFile(`lib/db/migrations/${file}`, "utf8"));
   assert.equal((await snapshot(1)).listings.length, 9);
 });
@@ -546,4 +561,181 @@ test("PC history import is idempotent, never creates alerts and preserves newer 
   await assert.rejects(() =>
     importHistory(pool, [{ ...rows[0], price_cents: 2 }], catalog),
   );
+});
+
+test("scan audit covers no deal, price drop, duplicate, failure, recovery and automatic push without production data", async () => {
+  const item = {
+    id: "audit-synthetic",
+    name: "TEST Lenovo Laptop",
+    sku: "TEST-AUDIT",
+    specs: "RTX 5080 · 32GB RAM · 1TB",
+    retailer: "B&H",
+    url: "https://www.bhphotovideo.com/c/product/123-REG/test.html",
+  };
+  await pool.query("INSERT INTO lw_listings(id,catalog) VALUES($1,$2)", [
+    item.id,
+    JSON.stringify(item),
+  ]);
+  await pool.query(
+    "INSERT INTO lw_follows(user_id,listing,target_cents,drop_percent) VALUES(1,$1,270000,3)",
+    [item.id],
+  );
+  await pool.query(
+    "INSERT INTO lw_subscriptions(user_id,endpoint,keys) VALUES(1,'https://fcm.googleapis.com/audit-only',$1)",
+    [JSON.stringify({ p256dh: "A".repeat(87), auth: "B".repeat(22) })],
+  );
+  const run = (
+    await pool.query(
+      "INSERT INTO lw_runs(status) VALUES('running') RETURNING id",
+    )
+  ).rows[0].id;
+  const offer = {
+    price_cents: 280000,
+    stock: "in_stock",
+    condition: "new",
+    seller: "B&H",
+  };
+  async function record(key, price, minute) {
+    const ctx = { runId: run, userId: 1, sourceKey: key };
+    await planScan(ctx, item);
+    await recordObservation(
+      item.id,
+      { ...offer, price_cents: price },
+      "audit-" + key,
+      new Date(`2026-12-01T00:${minute}:00Z`),
+      false,
+      "owner@test.local",
+      true,
+      ctx,
+    );
+    return ctx;
+  }
+  await record("baseline", 280000, "01");
+  await record("qualifies", 269900, "02");
+  await record("duplicate", 269900, "03");
+  const broken = { runId: run, userId: 1, sourceKey: "failure" };
+  await planScan(broken, item);
+  await failScan(broken, "Synthetic retailer timeout");
+  await record("recovery", 260000, "04");
+  const sent = [];
+  await deliverPending(async (_sub, payload) => {
+    sent.push(JSON.parse(payload));
+    return { statusCode: 201 };
+  }, "owner@test.local");
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].url, item.url);
+  assert.match(sent[0].body, /32GB RAM/);
+  assert.match(sent[0].body, /Target: \$2700/);
+  const results = (await scanHistory(1)).filter((x) => x.run_id === run);
+  assert.equal(
+    results.find((x) => x.source_key === "baseline").matching,
+    false,
+  );
+  assert.equal(
+    results.find((x) => x.source_key === "qualifies").notification_status,
+    "Sent",
+  );
+  assert.equal(
+    results.find((x) => x.source_key === "duplicate").notification_status,
+    "Skipped",
+  );
+  assert.equal(
+    results.find((x) => x.source_key === "duplicate").matching,
+    true,
+  );
+  assert.equal(
+    results.find((x) => x.source_key === "failure").price_cents,
+    null,
+  );
+  assert.equal(results.find((x) => x.source_key === "failure").matching, null);
+  assert.equal(
+    results.find((x) => x.source_key === "recovery").previous_cents,
+    269900,
+  );
+  assert.equal((await scanHistory(2)).length, 0);
+  await pool.query("DELETE FROM lw_subscriptions WHERE endpoint=$1", [
+    "https://fcm.googleapis.com/audit-only",
+  ]);
+});
+
+test("7 AM summary: no-run warning, no-deal success, idempotence and retry recovery; synthetic sender only", async () => {
+  process.env.VAPID_PUBLIC_KEY = "test";
+  process.env.VAPID_PRIVATE_KEY = "test";
+  process.env.VAPID_SUBJECT = "mailto:test@example.com";
+  const before = (
+    await pool.query("SELECT count(*)::int n FROM lw_observations")
+  ).rows[0].n;
+  assert.equal(
+    await sendDailySummary(
+      "owner@test.local",
+      new Date("2026-12-03T01:29:59Z"),
+      async () => ({ statusCode: 201 }),
+    ),
+    false,
+  );
+  await pool.query(
+    "INSERT INTO lw_subscriptions(user_id,endpoint,keys) VALUES(1,'https://fcm.googleapis.com/summary-only',$1)",
+    [JSON.stringify({ p256dh: "A".repeat(87), auth: "B".repeat(22) })],
+  );
+  const messages = [];
+  const sender = async (_sub, payload) => {
+    messages.push(JSON.parse(payload).body);
+    return { statusCode: 201 };
+  };
+  await sendDailySummary(
+    "owner@test.local",
+    new Date("2026-12-03T01:30:00Z"),
+    sender,
+  );
+  assert.match(messages.at(-1), /WARNING/);
+  assert.equal(
+    await sendDailySummary(
+      "owner@test.local",
+      new Date("2026-12-03T01:31:00Z"),
+      sender,
+    ),
+    false,
+  );
+  const run = (
+    await pool.query(
+      "INSERT INTO lw_runs(status,started_at,finished_at) VALUES('ok','2026-12-03T22:00:00Z','2026-12-03T22:01:00Z') RETURNING id",
+    )
+  ).rows[0].id;
+  for (const id of [
+    "stealth64",
+    "vector32",
+    "bestbuy32",
+    "legion32",
+    "mac15",
+    "mac18",
+  ])
+    await pool.query(
+      `INSERT INTO lw_scan_results(run_id,user_id,source_key,listing,catalog,status,reason,checked_at,verified_at,matching,stock)
+    SELECT $1,1,id,id,catalog,'success','No rule matched','2026-12-03T22:01:00Z','2026-12-03T22:01:00Z',false,'in_stock' FROM lw_listings WHERE id=$2`,
+      [run, id],
+    );
+  await sendDailySummary(
+    "owner@test.local",
+    new Date("2026-12-04T01:30:00Z"),
+    async () => {
+      throw { statusCode: 503 };
+    },
+  );
+  await pool.query(
+    "UPDATE lw_deliveries SET next_attempt_at=now()-interval '1 minute' WHERE status='retry'",
+  );
+  await sendDailySummary(
+    "owner@test.local",
+    new Date("2026-12-04T02:31:00Z"),
+    sender,
+  );
+  assert.match(messages.at(-1), /No deals matching your targets found today/);
+  assert.match(messages.at(-1), /6 successful/);
+  assert.equal(
+    (await pool.query("SELECT count(*)::int n FROM lw_observations")).rows[0].n,
+    before,
+  );
+  await pool.query("DELETE FROM lw_subscriptions WHERE endpoint=$1", [
+    "https://fcm.googleapis.com/summary-only",
+  ]);
 });

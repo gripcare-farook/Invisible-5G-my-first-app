@@ -1,5 +1,58 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { secureDatabaseUrl } from "../lib/db/src/connection.mjs";
+import {
+  dailyWindow,
+  nextScheduledScan,
+} from "../artifacts/api-server/src/laptop-watch/schedule.ts";
+import { evaluateDeal } from "../artifacts/api-server/src/laptop-watch/decision.ts";
+test("summary time is 7 AM IST; deployed schedule has an explicit end; TLS stays strict", () => {
+  assert.equal(dailyWindow(new Date("2026-11-30T01:29:59Z")), null);
+  assert.equal(
+    dailyWindow(new Date("2026-11-30T01:30:00Z")).end.toISOString(),
+    "2026-11-30T01:30:00.000Z",
+  );
+  assert.equal(nextScheduledScan(new Date("2026-11-30T22:00:00Z")), "2026-12-01T06:00:00.000Z");
+  assert.equal(nextScheduledScan(new Date("2026-12-01T09:00:00Z")), "2026-12-01T14:00:00.000Z");
+  assert.equal(nextScheduledScan(new Date("2026-12-01T22:00:00Z")), "2026-12-02T06:00:00.000Z");
+  assert.equal(nextScheduledScan(new Date("2026-12-10T17:59:59Z")), "2026-12-10T18:00:00.000Z");
+  assert.equal(nextScheduledScan(new Date("2026-12-10T18:00:00Z")), null);
+  assert.equal(nextScheduledScan(new Date("2026-12-10T18:30:00Z")), null);
+  const url = new URL(
+    secureDatabaseUrl(
+      "postgres://test:fake@db.neon.tech/db?sslmode=require&uselibpqcompat=true",
+    ),
+  );
+  assert.equal(url.searchParams.get("sslmode"), "verify-full");
+  assert.equal(url.searchParams.has("uselibpqcompat"), false);
+});
+test("matching unchanged target stays visible but skips repeat push; out of stock cannot match", () => {
+  const p = {
+    target_cents: 270000,
+    drop_percent: 3,
+    target_alert: true,
+    drop_alert: true,
+    low_alert: true,
+    restock_alert: false,
+  };
+  const old = {
+    price_cents: 280000,
+    stock: "in_stock",
+    condition: "new",
+    seller: "B&H",
+  };
+  const deal = { ...old, price_cents: 269900 };
+  assert.equal(evaluateDeal(deal, [old], p).matching, true);
+  assert.ok(evaluateDeal(deal, [old], p).reasons.length);
+  const repeat = evaluateDeal(deal, [deal, old], p);
+  assert.equal(repeat.matching, true);
+  assert.equal(repeat.reasons.length, 0);
+  assert.match(repeat.reason, /Duplicate/);
+  assert.equal(
+    evaluateDeal({ ...deal, stock: "out_of_stock" }, [old], p).matching,
+    false,
+  );
+});
 import { readFileSync } from "node:fs";
 import {
   parsePage,

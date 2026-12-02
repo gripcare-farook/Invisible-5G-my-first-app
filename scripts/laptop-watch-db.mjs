@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import { importHistory } from "./laptop-history.mjs";
+import { secureDatabaseUrl } from "../lib/db/src/connection.mjs";
 const require = createRequire(
   new URL("../lib/db/package.json", import.meta.url),
 );
@@ -12,13 +13,16 @@ if (!["migrate", "import"].includes(action))
   throw new Error(
     "Usage: node scripts/laptop-watch-db.mjs migrate | import <export.json>",
   );
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const pool = new Pool({
+  connectionString: secureDatabaseUrl(process.env.DATABASE_URL),
+});
 const client = await pool.connect();
 try {
   if (action === "migrate")
     for (const migration of [
       "0001_laptop_watch.sql",
       "0002_laptop_manual_checks.sql",
+      "0003_laptop_scan_audit.sql",
     ])
       await client.query(
         await readFile(
