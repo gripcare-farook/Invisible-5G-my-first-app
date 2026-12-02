@@ -11,6 +11,7 @@ import {
 } from "./discovery";
 import { campaignConfig } from "./campaign";
 import { deliverPending } from "./push";
+import { planScan, failScan } from "./scan-audit";
 
 export async function runDiscoveryChecks(email: string) {
   if (
@@ -115,10 +116,21 @@ export async function runDiscoveryChecks(email: string) {
         [seeds.map((x) => x.url)],
       )
     ).rows;
-    for (const source of [
+    const sources = [
       ...seeds.map((item) => ({ url: item.url, item })),
       ...candidates.map((x) => ({ url: x.url, item: null })),
-    ]) {
+    ];
+    for (const source of sources)
+      await planScan(
+        { runId: run!, userId: owner.id, sourceKey: source.url },
+        source.item ?? {
+          name: "Unverified discovery candidate",
+          retailer: "B&H",
+          url: source.url,
+        },
+      );
+    for (const source of sources) {
+      const scan = { runId: run!, userId: owner.id, sourceKey: source.url };
       if (!campaignConfig(process.env)?.active) break;
       if (!(await reserve())) {
         exhausted = true;
@@ -129,6 +141,11 @@ export async function runDiscoveryChecks(email: string) {
         const markdown = await retrieve(source.url);
         const item = source.item ?? discoverListing(source.url, markdown);
         if (!item) {
+          failures++;
+          await failScan(
+            scan,
+            "Exact laptop configuration could not be verified; candidate rejected",
+          );
           await client.query(
             "UPDATE lw_candidates SET checked_at=now(),last_status='configuration_not_verified' WHERE url=$1",
             [source.url],
@@ -161,14 +178,18 @@ export async function runDiscoveryChecks(email: string) {
           false,
           email,
           true,
+          scan,
         );
-        await deliverPending(undefined, email);
         await client.query(
           "UPDATE lw_candidates SET checked_at=now(),last_status='verified' WHERE url=$1",
           [source.url],
         );
       } catch {
         failures++;
+        await failScan(
+          scan,
+          "Retailer retrieval or exact offer validation failed; previous observation retained",
+        );
         if (id)
           await client.query(
             "INSERT INTO lw_checks(listing,status,message) VALUES($1,'error','Offer verification failed; previous observation retained')",
@@ -179,12 +200,25 @@ export async function runDiscoveryChecks(email: string) {
           [source.url],
         );
       }
+      await deliverPending(undefined, email);
     }
+    const incomplete = Number(
+      (
+        await client.query(
+          "SELECT count(*)::int n FROM lw_scan_results WHERE run_id=$1 AND status='stale'",
+          [run],
+        )
+      ).rows[0].n,
+    );
     await client.query(
       "UPDATE lw_runs SET finished_at=now(),status=$2,failures=$3 WHERE id=$1",
       [
         run,
-        exhausted ? "budget_exhausted" : failures ? "partial_failure" : "ok",
+        exhausted
+          ? "budget_exhausted"
+          : failures || incomplete
+            ? "partial_failure"
+            : "ok",
         failures,
       ],
     );
