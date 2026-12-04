@@ -18,8 +18,8 @@ export function targetFor(
   const defaults: Record<string, number | null> = {
     "5090-32": 320000,
     "5080-32": 270000,
-    "5090-64": 340000,
-    "5080-64": 290000,
+    "5090-64": 360000,
+    "5080-64": 310000,
     mac: null,
   };
   const values = raw

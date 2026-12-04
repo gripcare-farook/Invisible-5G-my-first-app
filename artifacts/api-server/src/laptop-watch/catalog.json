@@ -193,5 +193,23 @@
     ],
     "note": "Separate current SKU; original discontinued listing and its history are preserved.",
     "url": "https://www.bhphotovideo.com/c/product/1974688-REG/lenovo_83f500m8us_16_legion_pro_7i.html"
+  },
+  {
+    "id": "stealth5090",
+    "name": "MSI Stealth A18 AI+",
+    "sku": "A3XWJG-006US",
+    "specs": "RTX 5090 · 64GB RAM · 2TB · 18-inch",
+    "group": "64GB alternative",
+    "retailer": "MSI US",
+    "identity": [
+      "A3XWJG-006US"
+    ],
+    "required": [
+      "64GB",
+      "2TB",
+      "RTX 5090"
+    ],
+    "note": "Factory 64GB configuration; Ryzen AI 9 HX 370, UHD Mini LED. Different chassis and power limits.",
+    "url": "https://us-store.msi.com/Stealth-A18-AI-A3XWJG-006US"
   }
 ]

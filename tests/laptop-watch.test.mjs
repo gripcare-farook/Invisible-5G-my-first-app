@@ -70,8 +70,8 @@ test("confirmed targets differ by installed RAM and MacBook has no fixed target"
   for (const [specs, target] of [
     ["RTX 5090 · 32GB RAM · 1TB", 320000],
     ["RTX 5080 · 32GB RAM · 2TB", 270000],
-    ["RTX 5090 · 64GB RAM · 2TB", 340000],
-    ["RTX 5080 · 64GB RAM · 1TB", 290000],
+    ["RTX 5090 · 64GB RAM · 2TB", 360000],
+    ["RTX 5080 · 64GB RAM · 1TB", 310000],
     ["M5 Pro · 48GB RAM · 2TB", null],
   ])
     assert.equal(targetFor(specs), target);
@@ -129,14 +129,14 @@ test("discovery rejects desktops, wrong brands, RAM capacity claims, non-product
     false,
   );
 });
-test("holiday campaign includes six core listings and ends at December 10 IST", () => {
+test("holiday campaign includes seven core listings and ends at December 10 IST", () => {
   const env = {
     LW_CAMPAIGN: "holiday-2026",
     LW_OWNER_EMAIL: "owner@test.local",
   };
   assert.equal(
     campaignConfig(env, new Date("2026-11-29T05:00:00Z")).ids.length,
-    6,
+    7,
   );
   assert.equal(
     campaignConfig(env, new Date("2026-12-10T18:29:59Z")).active,
@@ -459,4 +459,12 @@ test("replacement Lenovo SKUs retain exact identity and ignore struck-out list p
     assert.equal(parsePage(item, markdown).price_cents, price);
     assert.throws(() => parsePage(item, markdown.replace(item.sku, "OTHER-SKU")), /SKU mismatch/);
   }
+});
+
+ test("MSI 5090 core listing verifies exact factory 64GB SKU", () => {
+  const item = catalog.find(x => x.id === "stealth5090");
+  const fixture = page("stealth64").replaceAll("A3XWIG-009US", "A3XWJG-006US").replaceAll("5080", "5090");
+  assert.equal(parsePage(item, fixture).stock, "in_stock");
+  assert.throws(() => parsePage(item, page("stealth64")), /Product heading missing|SKU mismatch/);
+  assert.ok(campaignConfig({ LW_CAMPAIGN: "holiday-2026", LW_OWNER_EMAIL: "owner@test.local" }, new Date("2026-12-04T00:00:00Z")).ids.includes(item.id));
 });

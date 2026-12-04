@@ -99,7 +99,7 @@ test("migration is repeatable and catalog contains original nine plus two separa
     "0003_laptop_scan_audit.sql",
   ])
     await testDb.exec(await readFile(`lib/db/migrations/${file}`, "utf8"));
-  assert.equal((await snapshot(1)).listings.length, 11);
+  assert.equal((await snapshot(1)).listings.length, 12);
 });
 test("manual observations are account-private and do not replace verified data or create deal alerts", async () => {
   const listing = "vector32";
@@ -703,7 +703,7 @@ test("7 AM summary: no-run warning, no-deal success, idempotence and retry recov
     )
   ).rows[0].id;
   for (const id of [
-    "stealth64",
+    "stealth64", "stealth5090",
     "vector32",
     "bestbuy32",
     "legion5080new",
@@ -731,7 +731,7 @@ test("7 AM summary: no-run warning, no-deal success, idempotence and retry recov
     sender,
   );
   assert.match(messages.at(-1), /No deals matching your targets found today/);
-  assert.match(messages.at(-1), /6 successful/);
+  assert.match(messages.at(-1), /7 successful/);
   assert.equal(
     (await pool.query("SELECT count(*)::int n FROM lw_observations")).rows[0].n,
     before,

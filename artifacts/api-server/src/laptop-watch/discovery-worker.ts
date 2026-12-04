@@ -92,10 +92,10 @@ export async function runDiscoveryChecks(email: string) {
         }
       }
     }
-    // Six explicit offers twice daily; two discovered candidates rotate. Search is B&H-only, not whole-market coverage.
+    // Seven explicit offers twice daily; two discovered candidates rotate. Search is B&H-only, not whole-market coverage.
     const seeds = catalog.filter((x) =>
       [
-        "stealth64",
+        "stealth64", "stealth5090",
         "vector32",
         "bestbuy32",
         "legion5080new",
@@ -216,7 +216,7 @@ export async function runDiscoveryChecks(email: string) {
       ],
     );
     console.log(
-      `Configuration checks completed; ${failures} failed checks. Daily discovery; six core offers and up to two rotating candidates per scheduled run. Budget exhausted: ${exhausted}.`,
+      `Configuration checks completed; ${failures} failed checks. Daily discovery; seven core offers and up to two rotating candidates per scheduled run. Budget exhausted: ${exhausted}.`,
     );
     await deliverPending(undefined, email);
     if (failures) process.exitCode = 1;

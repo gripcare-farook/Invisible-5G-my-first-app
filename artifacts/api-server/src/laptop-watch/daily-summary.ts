@@ -2,7 +2,7 @@ import { pool } from "@workspace/db";
 import { dailyWindow } from "./schedule";
 import { deliverPending } from "./push";
 const core = [
-  "stealth64",
+  "stealth64", "stealth5090",
   "vector32",
   "bestbuy32",
   "legion5080new",

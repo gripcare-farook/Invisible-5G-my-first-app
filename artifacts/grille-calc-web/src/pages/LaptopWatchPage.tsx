@@ -514,7 +514,7 @@ export default function LaptopWatchPage() {
           </p>
           <p className="text-xs">
             Holiday coverage: RTX 5080/5090 laptops, 32GB/64GB RAM, 1TB/2TB SSD;
-            MacBook Pro 14 M5 Pro, 48GB, 1TB/2TB. Six core offers are scheduled
+            MacBook Pro 14 M5 Pro, 48GB, 1TB/2TB. Seven core offers are scheduled
             at 7:30 PM and 11:30 PM India time daily through
             December 10 (last check December 10 at 11:30 PM). New
             B&amp;H candidates rotate through two slots per run. A failed check
@@ -582,7 +582,7 @@ export default function LaptopWatchPage() {
                     {item.retailer}
                     {item.follow ? " · Following" : ""}
                     {[
-                      "stealth64",
+                      "stealth64", "stealth5090",
                       "vector32",
                       "bestbuy32",
                       "legion5080new",

@@ -9,7 +9,7 @@ export function campaignConfig(
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       throw new Error("Campaign owner required");
     return {
-      ids: ["stealth64", "vector32", "bestbuy32", "legion5080new", "legion5090new", "mac18"],
+      ids: ["stealth64", "stealth5090", "vector32", "bestbuy32", "legion5080new", "legion5090new", "mac18"],
       email,
       active:
         now.getTime() >= Date.parse("2026-11-29T00:00:00Z") &&
