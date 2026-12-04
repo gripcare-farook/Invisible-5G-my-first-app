@@ -9,11 +9,11 @@ export function campaignConfig(
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       throw new Error("Campaign owner required");
     return {
-      ids: ["stealth64", "vector32", "bestbuy32", "legion32", "mac15", "mac18"],
+      ids: ["stealth64", "vector32", "bestbuy32", "legion5080new", "legion5090new", "mac18"],
       email,
       active:
         now.getTime() >= Date.parse("2026-11-29T00:00:00Z") &&
-        now.getTime() < Date.parse("2027-01-01T18:30:00Z"),
+        now.getTime() < Date.parse("2026-12-10T18:30:00Z"),
     };
   }
   if (env.LW_CAMPAIGN !== "black-friday-2026")

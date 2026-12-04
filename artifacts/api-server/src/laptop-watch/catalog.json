@@ -47,7 +47,7 @@
       "32GB",
       "RTX 5080"
     ],
-    "note": "175W GPU listed in specifications. Discontinued at initial check.",
+    "note": "175W GPU listed in specifications. Discontinued at initial check. Paused: discontinued; original history retained.",
     "url": "https://www.bhphotovideo.com/c/product/1875949-REG/lenovo_83f50052us_16_legion_pro_7.html"
   },
   {
@@ -101,7 +101,7 @@
       "1TB",
       "15-Core"
     ],
-    "note": "Space Black, standard display, 70W adapter.",
+    "note": "Space Black, standard display, 70W adapter. Paused: retailer redirects to a different 64GB/2TB SKU; original history retained.",
     "url": "https://www.bhphotovideo.com/c/product/1957032-REG/apple_mbp_m5p_03_14_macbook_pro_m5.html"
   },
   {
@@ -157,5 +157,41 @@
     ],
     "note": "Factory 64GB configuration; Ryzen AI 9 HX 370, UHD Mini LED. Different chassis and power limits.",
     "url": "https://us-store.msi.com/Stealth-A18-AI-A3XWIG-009US"
+  },
+  {
+    "id": "legion5080new",
+    "name": "Lenovo Legion Pro 7i",
+    "sku": "83F500MAUS",
+    "specs": "RTX 5080 · 32GB RAM · 2TB · OLED",
+    "group": "32GB alternative",
+    "retailer": "B&H",
+    "identity": [
+      "83F500MAUS"
+    ],
+    "required": [
+      "32GB",
+      "2TB",
+      "RTX 5080"
+    ],
+    "note": "Separate current SKU; original discontinued listing and its history are preserved.",
+    "url": "https://www.bhphotovideo.com/c/product/1976535-REG/lenovo_83f500maus_16_legion_pro_7i.html"
+  },
+  {
+    "id": "legion5090new",
+    "name": "Lenovo Legion Pro 7i",
+    "sku": "83F500M8US",
+    "specs": "RTX 5090 · 32GB RAM · 2TB · OLED",
+    "group": "32GB alternative",
+    "retailer": "B&H",
+    "identity": [
+      "83F500M8US"
+    ],
+    "required": [
+      "32GB",
+      "2TB",
+      "RTX 5090"
+    ],
+    "note": "Separate current SKU; original discontinued listing and its history are preserved.",
+    "url": "https://www.bhphotovideo.com/c/product/1974688-REG/lenovo_83f500m8us_16_legion_pro_7i.html"
   }
 ]

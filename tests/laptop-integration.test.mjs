@@ -1,3 +1,4 @@
+import { reserveCredits } from "../artifacts/api-server/src/laptop-watch/budget.ts";
 import nodeTest, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -91,14 +92,14 @@ async function request(path, method = "GET", body, user = 1, source = origin) {
     body: body ? JSON.stringify(body) : undefined,
   });
 }
-test("migration is repeatable and catalog contains exactly nine listings", async () => {
+test("migration is repeatable and catalog contains original nine plus two separate replacement listings", async () => {
   for (const file of [
     "0001_laptop_watch.sql",
     "0002_laptop_manual_checks.sql",
     "0003_laptop_scan_audit.sql",
   ])
     await testDb.exec(await readFile(`lib/db/migrations/${file}`, "utf8"));
-  assert.equal((await snapshot(1)).listings.length, 9);
+  assert.equal((await snapshot(1)).listings.length, 11);
 });
 test("manual observations are account-private and do not replace verified data or create deal alerts", async () => {
   const listing = "vector32";
@@ -705,8 +706,8 @@ test("7 AM summary: no-run warning, no-deal success, idempotence and retry recov
     "stealth64",
     "vector32",
     "bestbuy32",
-    "legion32",
-    "mac15",
+    "legion5080new",
+    "legion5090new",
     "mac18",
   ])
     await pool.query(
@@ -738,4 +739,12 @@ test("7 AM summary: no-run warning, no-deal success, idempotence and retry recov
   await pool.query("DELETE FROM lw_subscriptions WHERE endpoint=$1", [
     "https://fcm.googleapis.com/summary-only",
   ]);
+});
+
+test("approved extra 350 reservations preserve prior usage and stop at 950", async () => {
+  await pool.query("CREATE TABLE IF NOT EXISTS lw_discovery_state(id text PRIMARY KEY,reserved_credits integer NOT NULL DEFAULT 0)");
+  await pool.query("INSERT INTO lw_discovery_state(id,reserved_credits) VALUES('holiday-2026',600)");
+  for (let i = 0; i < 175; i++) assert.equal(await reserveCredits(pool), true);
+  assert.equal(await reserveCredits(pool), false);
+  assert.equal((await pool.query("SELECT reserved_credits FROM lw_discovery_state WHERE id='holiday-2026'")).rows[0].reserved_credits, 950);
 });

@@ -5,8 +5,8 @@ const core = [
   "stealth64",
   "vector32",
   "bestbuy32",
-  "legion32",
-  "mac15",
+  "legion5080new",
+  "legion5090new",
   "mac18",
 ];
 export async function sendDailySummary(

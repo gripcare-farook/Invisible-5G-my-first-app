@@ -1,3 +1,4 @@
+import { reserveCredits } from "./budget";
 import { pool } from "@workspace/db";
 import { randomUUID } from "node:crypto";
 import { catalog, seedCatalog, recordObservation } from "./store";
@@ -62,15 +63,7 @@ export async function runDiscoveryChecks(email: string) {
         "INSERT INTO lw_runs(status) VALUES('running') RETURNING id",
       )
     ).rows[0].id;
-    // Reserve two basic credits per request (including the scrape retry); never replenish automatically.
-    const reserve = async () =>
-      Boolean(
-        (
-          await client.query(
-            "UPDATE lw_discovery_state SET reserved_credits=reserved_credits+2 WHERE id='holiday-2026' AND reserved_credits+2<=600 RETURNING id",
-          )
-        ).rowCount,
-      );
+    const reserve = () => reserveCredits(client);
     let exhausted = false;
     let failures = 0;
     if (
@@ -99,21 +92,21 @@ export async function runDiscoveryChecks(email: string) {
         }
       }
     }
-    // Six explicit offers hourly; two discovered candidates rotate. Search is B&H-only, not whole-market coverage.
+    // Six explicit offers twice daily; two discovered candidates rotate. Search is B&H-only, not whole-market coverage.
     const seeds = catalog.filter((x) =>
       [
         "stealth64",
         "vector32",
         "bestbuy32",
-        "legion32",
-        "mac15",
+        "legion5080new",
+        "legion5090new",
         "mac18",
       ].includes(x.id),
     );
     const candidates = (
       await client.query(
         "SELECT url FROM lw_candidates WHERE url<>ALL($1::text[]) AND (last_status IS NULL OR last_status<>'configuration_not_verified') ORDER BY checked_at ASC NULLS FIRST,discovered_at LIMIT 2",
-        [seeds.map((x) => x.url)],
+        [catalog.filter((x) => seeds.some((seed) => seed.id === x.id) || ["mac15", "legion32"].includes(x.id)).map((x) => x.url)],
       )
     ).rows;
     const sources = [
@@ -223,7 +216,7 @@ export async function runDiscoveryChecks(email: string) {
       ],
     );
     console.log(
-      `Configuration checks completed; ${failures} failed checks. Daily discovery; six core offers and up to two rotating candidates hourly. Budget exhausted: ${exhausted}.`,
+      `Configuration checks completed; ${failures} failed checks. Daily discovery; six core offers and up to two rotating candidates per scheduled run. Budget exhausted: ${exhausted}.`,
     );
     await deliverPending(undefined, email);
     if (failures) process.exitCode = 1;

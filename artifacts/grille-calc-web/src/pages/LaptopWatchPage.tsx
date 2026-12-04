@@ -515,8 +515,8 @@ export default function LaptopWatchPage() {
           <p className="text-xs">
             Holiday coverage: RTX 5080/5090 laptops, 32GB/64GB RAM, 1TB/2TB SSD;
             MacBook Pro 14 M5 Pro, 48GB, 1TB/2TB. Six core offers are scheduled
-            hourly at 11:30 AM–2:30 PM and 7:30 PM–3:30 AM India time for
-            December 1–10 (last check December 10 at 11:30 PM). New
+            at 7:30 PM and 11:30 PM India time daily through
+            December 10 (last check December 10 at 11:30 PM). New
             B&amp;H candidates rotate through two slots per run. A failed check
             keeps the last verified offer. Checks stop at the credit safety
             limit or December 11, 2026, midnight India time.
@@ -585,11 +585,11 @@ export default function LaptopWatchPage() {
                       "stealth64",
                       "vector32",
                       "bestbuy32",
-                      "legion32",
-                      "mac15",
+                      "legion5080new",
+                      "legion5090new",
                       "mac18",
                     ].includes(item.id)
-                      ? " · Hourly core offer"
+                      ? " · Twice-daily core offer"
                       : item.id.startsWith("found-")
                         ? " · Rotating discovery offer"
                         : " · Not in current cloud checks"}

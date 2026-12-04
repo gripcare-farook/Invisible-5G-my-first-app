@@ -40,3 +40,11 @@ Rollback: revert application code first; leave additive tables/columns in place 
 Automated tests use isolated PGlite and mocked push delivery, never production PostgreSQL or real subscribers. They exercise no-deal scans, target drops, duplicate suppression, retrieval failure, recovery, delivery retries and daily summary timing/idempotence. Live production migration, the new daily scheduler and physical-phone delivery of the new payload remain approval-gated.
 
 Reference: Render cron schedules are UTC and each separate cron service has a minimum charge: https://render.com/docs/cronjobs . PostgreSQL TLS behavior: https://node-postgres.com/features/ssl .
+
+## December 4 approved bounded resumption
+
+User authorized an additional 350 reservations: cumulative ceiling 950; existing reserved_credits remains untouched. Render schedule must be `0 14,18 1-10 12 *` (19:30 and 23:30 IST). Both command and campaign stop at 2026-12-10T18:30:00Z. No database migration or reset is required.
+
+Paused core URLs: mac15 redirects to a different 64GB/2TB SKU; legion32 is discontinued. Their listings, targets and observations remain intact. New independent listings legion5080new (83F500MAUS) and legion5090new (83F500M8US) replace them in the six core slots, with existing RAM-specific target defaults. All new observations still require fresh Firecrawl retrieval and exact SKU/configuration validation. Daily search and two rotating candidates remain bounded by the same budget.
+
+Validation: isolated parser/rule, budget and PostgreSQL integration tests, API/web builds and typechecks. Production smoke test uses one real scan, no synthetic deal alerts. Rollback application to cron 813abac / web 1d66a0b and retain all observations, subscriptions and usage counters. Never reset the cumulative counter on rollback.

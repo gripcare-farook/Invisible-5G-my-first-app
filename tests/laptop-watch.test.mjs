@@ -12,9 +12,9 @@ test("summary time is 7 AM IST; deployed schedule has an explicit end; TLS stays
     dailyWindow(new Date("2026-11-30T01:30:00Z")).end.toISOString(),
     "2026-11-30T01:30:00.000Z",
   );
-  assert.equal(nextScheduledScan(new Date("2026-11-30T22:00:00Z")), "2026-12-01T06:00:00.000Z");
+  assert.equal(nextScheduledScan(new Date("2026-11-30T22:00:00Z")), "2026-12-01T14:00:00.000Z");
   assert.equal(nextScheduledScan(new Date("2026-12-01T09:00:00Z")), "2026-12-01T14:00:00.000Z");
-  assert.equal(nextScheduledScan(new Date("2026-12-01T22:00:00Z")), "2026-12-02T06:00:00.000Z");
+  assert.equal(nextScheduledScan(new Date("2026-12-01T22:00:00Z")), "2026-12-02T14:00:00.000Z");
   assert.equal(nextScheduledScan(new Date("2026-12-10T17:59:59Z")), "2026-12-10T18:00:00.000Z");
   assert.equal(nextScheduledScan(new Date("2026-12-10T18:00:00Z")), null);
   assert.equal(nextScheduledScan(new Date("2026-12-10T18:30:00Z")), null);
@@ -129,7 +129,7 @@ test("discovery rejects desktops, wrong brands, RAM capacity claims, non-product
     false,
   );
 });
-test("holiday campaign includes six core listings and ends at New Year IST", () => {
+test("holiday campaign includes six core listings and ends at December 10 IST", () => {
   const env = {
     LW_CAMPAIGN: "holiday-2026",
     LW_OWNER_EMAIL: "owner@test.local",
@@ -139,11 +139,11 @@ test("holiday campaign includes six core listings and ends at New Year IST", () 
     6,
   );
   assert.equal(
-    campaignConfig(env, new Date("2027-01-01T18:29:59Z")).active,
+    campaignConfig(env, new Date("2026-12-10T18:29:59Z")).active,
     true,
   );
   assert.equal(
-    campaignConfig(env, new Date("2027-01-01T18:30:00Z")).active,
+    campaignConfig(env, new Date("2026-12-10T18:30:00Z")).active,
     false,
   );
 });
@@ -443,4 +443,20 @@ test("stale India/US evidence and unsubstantiated zero customs cannot qualify", 
     }),
   );
   assert.equal(noCustomsEvidence.status, "insufficient_data");
+});
+
+// Retailer Cyber Week headers must not hide the exact product; replacements stay rejected.
+test("B&H promotion heading cannot override primary product identity", () => {
+  const item = catalog.find(x => x.id === "mac18");
+  assert.equal(parsePage(item, "# Cyber Week\n\n" + page("mac18")).price_cents, parsePage(item, page("mac18")).price_cents);
+  assert.throws(() => parsePage(item, page("mac18").replaceAll("Z1ML00050", "Z1ML0005A")), /SKU mismatch/);
+});
+
+test("replacement Lenovo SKUs retain exact identity and ignore struck-out list prices", () => {
+  for (const [id, gpu, price] of [["legion5080new", "5080", 399900], ["legion5090new", "5090", 519900]]) {
+    const item = catalog.find(x => x.id === id);
+    const markdown = `# Lenovo 16" Legion Pro 7i Gaming Laptop\n\nMFR #${item.sku}\nKey Features\n32GB of DDR5 RAM | 2TB M.2 SSD Storage\nNVIDIA GeForce RTX ${gpu}\nShow More\nIn Stock\n$${(price/100).toFixed(2)}\n~~$5999.00~~\nChat\n`;
+    assert.equal(parsePage(item, markdown).price_cents, price);
+    assert.throws(() => parsePage(item, markdown.replace(item.sku, "OTHER-SKU")), /SKU mismatch/);
+  }
 });
